@@ -395,6 +395,7 @@ const secs = v => v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(1) + ' s';
 
 /* ====================== audio base ====================== */
 const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const comp = ctx.createDynamicsCompressor();
 // Bus: baja el nivel antes del compresor para que los acordes no lo golpeen (tick + bombeo); se recupera en master.
 const BUS = .4, bus = ctx.createGain(); bus.gain.value = BUS; bus.connect(comp);
@@ -466,6 +467,11 @@ function makeChorus() {
   return { input, out, set(m) { wet.gain.value = m * .9; dry.gain.value = 1 - m * .35; }, stop() { try { lfo.stop(); } catch (e) {} } };
 }
 
+// Para un oscilador una sola vez (Safari/WebKit puede fallar si se llama a stop() dos veces).
+function stopOnce(o, when) { if (o._stopped) return; o._stopped = true; try { o.stop(when); } catch (e) {} }
+// Apaga una fuente cuando ya no se oye, sin agendar un stop() que choque con el del release.
+function autoStop(o, when) { setTimeout(() => stopOnce(o, 0), Math.max(0, (when - ctx.currentTime) * 1000)); }
+
 class Voice {
   constructor(rel, srcs, relTime, cleanup) {
     this.rel = rel; this.srcs = srcs; this.relTime = relTime; this.released = false;
@@ -478,7 +484,7 @@ class Voice {
     this.rel.gain.setValueAtTime(this.rel.gain.value, t);
     this.rel.gain.setTargetAtTime(0, t, r / 4);
     const st = t + r * 2 + .1;
-    this.srcs.forEach(s => { try { s.stop(st); } catch (e) {} });
+    this.srcs.forEach(s => stopOnce(s, st));
   }
 }
 
@@ -517,7 +523,7 @@ class FMKeys extends Inst {
     const t = ctx.currentTime + LOOK, f = mtof(n), p = this.p;
     const rel = ctx.createGain(), env = ctx.createGain(), pan = ctx.createStereoPanner();
     const vs = ctx.createWaveShaper(), vg = ctx.createGain();
-    vs.curve = this.curve; vs.oversample = '2x'; vg.gain.value = .6;
+    vs.curve = this.curve; vs.oversample = IOS ? 'none' : '2x'; vg.gain.value = .6;
     pan.pan.value = clamp((n - 60) / 60 * .3, -.5, .5);
     env.connect(vs); vs.connect(vg); vg.connect(rel); rel.connect(pan); pan.connect(this.in);
     const car = ctx.createOscillator(), car2 = ctx.createOscillator(), g2 = ctx.createGain();
@@ -542,6 +548,7 @@ class FMKeys extends Inst {
       tn.connect(tg); tg.connect(rel); srcs.push(tn);
     }
     srcs.forEach(s => s.start(t));
+    if (srcs[3]) autoStop(srcs[3], t + .5); // tine: ya inaudible a los 0,5 s
     return new Voice(rel, srcs, p.rel * (n < 48 ? 1.3 : 1));
   }
 }
@@ -562,7 +569,7 @@ class PianoInst extends Inst {
     pan.pan.value = clamp((n - 60) / 48 * p.width, -1, 1) * .7;
     lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.value = clamp(700 + p.bright * 9000 * (.25 + .75 * v) + f * 2, 500, 16000);
     lp.connect(rel); rel.connect(pan); pan.connect(this.in);
-    const nP = clamp(Math.floor(7000 / f), 3, 10);
+    const nP = clamp(Math.floor(7000 / f), 3, 8);
     const baseTau = (6.5 - (n - 21) / 88 * 5.8) * p.decay, tilt = 1 + (1 - p.bright) * 1.1;
     const srcs = [];
     const partial = (freq, a, tau) => {
@@ -572,7 +579,7 @@ class PianoInst extends Inst {
       g.gain.linearRampToValueAtTime(a, t + .005);
       g.gain.setTargetAtTime(a * .4, t + .005, .12);
       g.gain.setTargetAtTime(0, t + .45, tau);
-      o.start(t); srcs.push(o);
+      o.start(t); autoStop(o, t + .45 + tau * 6); srcs.push(o); // se para solo al dejar de oírse
     };
     for (let k = 1; k <= nP; k++) {
       const freq = f * k * Math.sqrt(1 + p.inharm * k * k);
@@ -580,7 +587,7 @@ class PianoInst extends Inst {
       const a = .2 * Math.pow(.35 + .65 * v, .6 + (k - 1) * .3) / Math.pow(k, tilt);
       const tau = baseTau / (1 + .5 * (k - 1));
       partial(freq, a, tau);
-      if (k <= 3) partial(freq * (1 + p.strDetune * (k === 1 ? 1 : 1.6)), a * .75, tau * 1.1);
+      if (k <= 2) partial(freq * (1 + p.strDetune * (k === 1 ? 1 : 1.6)), a * .75, tau * 1.1);
       if (k === 1) partial(freq * (1 - p.strDetune * .8), a * .5, tau * .9);
     }
     const hs = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), hg = ctx.createGain();
@@ -882,7 +889,7 @@ function applyMute() {
   channels.forEach(c => c.out.gain.setTargetAtTime(!c.mute && (!anySolo || c.solo) ? 1 : 0, ctx.currentTime, .015));
 }
 
-const S = { master: .8, mode: 'switch', sel: 0, favs: [], tab: 'sound', viz: 'combo', revSize: 2.6, revTone: 7000, showMix: true, poly: 36 };
+const S = { master: .8, mode: 'switch', sel: 0, favs: [], tab: 'sound', viz: 'combo', revSize: 2.6, revTone: 7000, showMix: true, poly: IOS ? 20 : 36 };
 function applyMaster() { master.gain.value = S.master * S.master * 1.2 / BUS * MAKEUP; }
 const revTone = ctx.createBiquadFilter(); revTone.type = 'lowpass'; revTone.Q.value = .5;
 convolver.disconnect(); convolver.connect(revTone); revTone.connect(reverbRet);
@@ -1449,8 +1456,10 @@ function levelOf(an) {
   return clamp((20 * Math.log10(Math.sqrt(s / mbuf.length) + 1e-6) + 54) / 54, 0, 1);
 }
 let mLvl = 0;
-function frame() {
+let lastDraw = 0;
+function frame(now) {
   requestAnimationFrame(frame);
+  if (now - lastDraw < 15) return; lastDraw = now;
   if (ctx.state === 'running') {
     drawViz();
     channels.forEach(c => {
@@ -1469,7 +1478,7 @@ let saveT = 0;
 function save() {
   try {
     localStorage.setItem('plab.v2', JSON.stringify({
-      master: S.master, mode: S.mode, sel: S.sel, favs: S.favs, viz: S.viz, revSize: S.revSize, revTone: S.revTone, showMix: S.showMix, poly: S.poly,
+      master: S.master, mode: S.mode, sel: S.sel, favs: S.favs, viz: S.viz, revSize: S.revSize, revTone: S.revTone, showMix: S.showMix, poly: S.poly, polyV: 2,
       slots: channels.map(c => c.sound ? { id: c.sound.id, p: c.p, vol: c.vol, send: c.send, pan: c.pan, mute: c.mute, solo: c.solo, on: c.on, fx: c.fx } : null),
     }));
   } catch (e) {}
@@ -1481,7 +1490,7 @@ function restore() {
     S.master = clamp(+d.master || .8, 0, 1); S.mode = d.mode === 'layer' ? 'layer' : 'switch'; S.sel = clamp(d.sel | 0, 0, 3);
     S.favs = Array.isArray(d.favs) ? d.favs.filter(id => BYID[id]) : [];
     if (['combo', 'bars', 'dots'].includes(d.viz)) S.viz = d.viz;
-    S.showMix = d.showMix !== false; S.poly = d.poly === 20 ? 20 : 36;
+    S.showMix = d.showMix !== false; S.poly = d.polyV === 2 ? (d.poly === 20 ? 20 : 36) : S.poly; // ajustes antiguos: usa el valor por defecto del dispositivo
     if (+d.revSize) S.revSize = clamp(+d.revSize, .8, 6); if (+d.revTone) S.revTone = clamp(+d.revTone, 1500, 14000);
     d.slots.slice(0, 4).forEach((sl, i) => {
       if (!sl || !BYID[sl.id]) return;
