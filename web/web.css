@@ -1,0 +1,18 @@
+/* Solo para la web: pantallas táctiles y pequeñas */
+html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#entrada{position:fixed;inset:0;z-index:50;background:var(--f0);display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+#entrada h1{margin:0;font:600 40px/1.1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em}#entrada p{margin:0 0 10px;color:var(--t2);font-size:15px;max-width:42ch;text-wrap:balance}#entrada .btn{height:48px;padding:0 26px;font-size:16px}
+@media (hover:none){.fav{opacity:1}#ayuda,#octava{display:none}}
+@media (pointer:coarse){#zBar i{width:16px}#zona{height:18px}.ico{width:38px;height:38px}input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-8px}.pi .ico{width:32px;height:32px}.mini{width:32px;height:28px}#cats button{height:34px}#kb{height:clamp(120px,19vh,190px)}.pi .v .vu{display:none}input,select{font-size:16px}}
+@media (max-width:1100px){header{gap:8px;padding:0 12px}.marca{display:none}.ancho{min-width:130px}#tiempo:not(.ya){min-width:0}main{grid-template-columns:236px minmax(0,1fr)}#detalle{padding:20px}.cab .acc{margin-left:0}}
+@media (max-width:900px){
+  header{overflow-x:auto;scrollbar-width:none}header::-webkit-scrollbar{display:none}header>*{flex:none}
+  footer{display:none}body{grid-template-rows:56px minmax(0,1fr) auto auto}
+}
+@media (max-width:700px){
+  main{display:block;overflow-y:auto}#lista{border-right:0;border-bottom:1px solid var(--lin)}#cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#cats::-webkit-scrollbar{display:none}#cats button{flex:none}
+  #res{max-height:236px}#detalle{overflow:visible;padding:18px 16px 24px}.toca{padding:14px;gap:14px}.zonas{gap:24px}.kn{gap:14px 4px;justify-content:flex-start}.k{width:76px}.tir{gap:0;justify-content:space-between}.ti{width:34px}
+  #pistas{height:96px}#panel{left:10px;right:10px;width:auto}#aviso{max-width:92vw;width:max-content}
+}
+@media (max-height:600px){#pistas{height:58px}.pi{padding:6px 12px;grid-template:auto 1fr/minmax(0,1fr)}.pi .v{display:none}#kb{height:96px}}
