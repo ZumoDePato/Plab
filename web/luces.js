@@ -52,23 +52,27 @@
   }
 
   /* ---------- teclados ---------- */
-  let cfg = null, avisa = () => {}, acceso = null, pidiendo = null, nota = '', reloj = 0, vista = null; const T = new Map(), prueba = new Luz();
-  const esPK = n => /party\s*key|popu/i.test(n), usa = n => cfg.usar[n] ?? esPK(n), vivos = () => [...T.values()].filter(x => usa(x.name)), luzDe = n => (!cfg.igual && cfg.por[n]) || cfg.luz, ahora = () => performance.now() / 1000;
+  let cfg = null, avisa = () => {}, acceso = null, nota = '', reloj = 0, vista = null; const T = new Map(), prueba = new Luz();
+  const esPK = n => /party\s*key|popu|^bluetooth/i.test(n), RED = /session|sesi[oó]n|network|^red\b/i; // el iPad llama «Bluetooth» a los teclados y «Session 1» a su MIDI por wifi
+  const usa = n => cfg.usar[n] ?? esPK(n), vivos = () => [...T.values()].filter(x => usa(x.name)), luzDe = n => (!cfg.igual && cfg.por[n]) || cfg.luz, ahora = () => performance.now() / 1000;
   const manda = (x, m) => { try { x.out.send(m); return true; } catch (e) { x.puestos = null; return false; } };
+  const repite = () => { for (const x of T.values()) { x.puestos = null; x.veces = 0; } }; // se manda todo de nuevo
   const fabrica = x => { if (x.puestos) manda(x, FABRICA); x.puestos = null; };
   function lista() {
-    const vis = {}, hay = new Set(); acceso.outputs.forEach(o => { if (o.state === 'disconnected') return; vis[o.name] = (vis[o.name] || 0) + 1; const name = vis[o.name] > 1 ? `${o.name} (${vis[o.name]})` : o.name, y = T.get(name); hay.add(name);
-      if (y && y.out.id === o.id) y.out = o; else T.set(name, { name, out: o, luz: new Luz(), puestos: null }); });
+    const vis = {}, hay = new Set(); acceso.outputs.forEach(o => { if (o.state === 'disconnected' || RED.test(o.name)) return; vis[o.name] = (vis[o.name] || 0) + 1; const name = vis[o.name] > 1 ? `${o.name} (${vis[o.name]})` : o.name, y = T.get(name); hay.add(name);
+      if (y && y.out.id === o.id) y.out = o; else T.set(name, { name, out: o, luz: new Luz(), puestos: null, veces: 0, toca: 0, ref: 0 }); });
     for (const n of [...T.keys()]) if (!hay.has(n)) T.delete(n); avisa();
   }
-  async function enchufa() {
-    if (acceso || pidiendo || !cfg?.on) return; if (!navigator.requestMIDIAccess) { nota = 'Este navegador no deja manejar los teclados. En el iPad, abre PLab con la app «Web MIDI Browser».'; return avisa(); }
-    pidiendo = navigator.requestMIDIAccess({ sysex: true }); try { acceso = await pidiendo; acceso.onstatechange = lista; nota = acceso.sysexEnabled === false ? 'Este navegador deja tocar, pero no cambiar las luces.' : ''; lista(); } catch (e) { nota = 'Falta el permiso para manejar los teclados. Actívalo junto a la dirección de la página y vuelve a entrar.'; avisa(); } pidiendo = null;
+  async function enchufa(otra) { // la conexión es la misma que usan las notas (motor.js)
+    if (!cfg?.on) return; if (!navigator.requestMIDIAccess) { nota = 'Este navegador no deja manejar los teclados. En el iPad, abre PLab con la app «Web MIDI Browser».'; return avisa(); }
+    try { const a = await PLabMidi.pide(true, otra); nota = a.sysexEnabled === false ? 'Falta el permiso para las luces (lo llaman «SysEx»). Pulsa «Volver a conectar las luces» y acéptalo.' : ''; } catch (e) { nota = 'Falta el permiso para manejar los teclados. Actívalo y pulsa «Volver a conectar las luces».'; } avisa();
   }
   function paso() {
-    if (!cfg?.on) return; const t = ahora(), v = vivos(), espejo = cfg.espejo && v.length > 1;
+    if (!cfg?.on) return; acceso?._outputs?.forEach((o, i) => { if ('_index' in o) o._index = i; }); const t = ahora(), v = vivos(), espejo = cfg.espejo && v.length > 1;
     for (const x of T.values()) {
-      if (!usa(x.name)) { fabrica(x); continue; } const cs = x.luz.cuadro(luzDe(x.name), t, espejo); x.cs = cs; if (!x.puestos) { if (manda(x, MODO)) x.puestos = new Map(); continue; } // el primer cuadro, al siguiente paso
+      if (!usa(x.name)) { fabrica(x); continue; } const cs = x.luz.cuadro(luzDe(x.name), t, espejo); x.cs = cs;
+      if (!x.puestos || (x.veces < 3 && t >= x.toca)) { if (manda(x, MODO)) { x.puestos = new Map(); x.toca = t + 1.5 * ++x.veces; } continue; } // recién conectado puede perderse: se insiste. El primer cuadro va al siguiente paso
+      x.puestos.delete(x.ref = (x.ref + 1) % N); // repaso continuo, por si se pierde algún mensaje
       const dif = (a, b) => a ? a.reduce((s, q, i) => s + Math.abs(q - b[i]), 0) : 999, cam = cs.map((c, i) => [i, led(c)]).map(([i, c]) => [i, c, dif(x.puestos.get(i), c)]).filter(q => q[2]).sort((a, b) => b[2] - a[2]).slice(0, TANDA);
       for (const m of mensajes(cam)) if (!manda(x, m)) break; if (x.puestos) for (const [i, c] of cam) x.puestos.set(i, c);
     }
@@ -76,10 +80,11 @@
   }
   function pon() { clearInterval(reloj); reloj = 0; if (cfg.on) { enchufa(); reloj = setInterval(paso, CUADRO); } else for (const x of T.values()) fabrica(x); }
   function llega(name, st, n, v) { // una nota de un teclado
-    const q = st & 0xF0; if (!cfg?.on || (q !== 0x90 && q !== 0x80)) return; const x = T.get(name); if (!x || !usa(name)) return; const on = q === 0x90 && v > 0, t = ahora(), L = x.luz;
-    while (n < L.base) L.base -= 12; while (n >= L.base + N) L.base += 12; const k = n - L.base; L.nota(k, on, t, luzDe(name).color); // la base cambia si pulsan OCT en el teclado
+    const q = st & 0xF0; if (!cfg?.on || (q !== 0x90 && q !== 0x80)) return; const v1 = vivos(), x = T.has(name) ? T.get(name) : v1.length === 1 ? v1[0] : null; if (!x || !usa(x.name)) return; const on = q === 0x90 && v > 0, t = ahora(), L = x.luz;
+    while (n < L.base) L.base -= 12; while (n >= L.base + N) L.base += 12; const k = n - L.base; L.nota(k, on, t, luzDe(x.name).color); // la base cambia si pulsan OCT en el teclado
     if (!cfg.espejo) return; const v2 = vivos(), c = rgb(JUGADOR[v2.indexOf(x) % JUGADOR.length]); for (const y of v2) if (y !== x) { const id = name + n, a = y.luz.ajenas.get(id); if (on) y.luz.ajenas.set(id, { k, c, fin: null }); else if (a && a.fin === null) a.fin = t; }
   }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) repite(); });
   addEventListener('pagehide', () => { for (const x of T.values()) fabrica(x); });
 
   /* ---------- Ajustes ---------- */
@@ -93,6 +98,7 @@
     const raiz = el('section', { class: 'luces' }, el('h3', {}, 'Luces de los PartyKeys'), seg([['De fábrica', false], ['Desde PLab', true]], cfg.on, x => { cfg.on = x; pon(); })); if (!cfg.on) return raiz;
     if (cfg.igual || !v.some(x => x.name === para)) para = v[0]?.name || ''; const L = luzDe(para), barra = (t, k, a) => campo(t, el('input', { type: 'range', min: a, max: 100, value: L[k], style: `--p:${(L[k] - a) / (100 - a) * 100}%`, 'aria-label': t, oninput: e => { L[k] = +e.target.value; e.target.style.setProperty('--p', (L[k] - a) / (100 - a) * 100 + '%'); guarda(); } }));
     raiz.append(el('p', { class: nota ? 'ojo' : '' }, nota || (v.length ? 'Encendidas en ' + v.map(x => x.name).join(' y ') + '.' : T.size ? 'No veo ningún PartyKeys. Si es uno de estos, márcalo.' : 'Conecta un teclado para ver las luces en él. Mientras, las ves aquí.')));
+    raiz.append(el('button', { class: 'btn', onclick: () => { repite(); enchufa(true); } }, 'Volver a conectar las luces'));
     if (T.size) raiz.append(el('div', { class: 'marcas' }, ...[...T.keys()].map(n => el('label', {}, el('input', { type: 'checkbox', checked: usa(n), onchange: e => { cfg.usar[n] = e.target.checked; ya(); } }), n))));
     if (v.length > 1) { raiz.append(campo('Cada teclado', seg([['Iguales', true], ['Por separado', false]], cfg.igual, x => { cfg.igual = x; if (!x) for (const y of v) cfg.por[y.name] ||= JSON.parse(JSON.stringify(cfg.luz)); })), el('label', {}, el('input', { type: 'checkbox', checked: cfg.espejo, onchange: e => { cfg.espejo = e.target.checked; ya(); } }), 'Lo que tocas en uno se ilumina en el otro'));
       if (!cfg.igual) raiz.append(seg(v.map(x => [x.name, x.name]), para, x => para = x)); }
@@ -106,6 +112,6 @@
     if (!QUIETOS.includes(L.estilo)) raiz.append(barra('Velocidad', 'vel', 0)); raiz.append(barra('Brillo', 'brillo', 20), campo('Al tocar', lis(N_TOC, L.tocar, x => L.tocar = x, 'Al tocar')));
     if (L.tocar !== 'nada') raiz.append(campo('Color al tocar', el('input', { type: 'color', value: L.color, 'aria-label': 'Color al tocar', onchange: e => { L.color = e.target.value; guarda(); } })), barra('Lo que dura', 'dura', 0)); return raiz;
   }
-  function inicia(S, f) { const c = S.luces && typeof S.luces === 'object' ? S.luces : {}; cfg = S.luces = { on: !!c.on, igual: c.igual !== false, espejo: !!c.espejo, usar: { ...c.usar }, luz: limpia(c.luz), por: Object.fromEntries(Object.entries(c.por || {}).map(([k, l]) => [k, limpia(l)])) }; avisa = f; pon(); }
-  window.PLabLuces = { inicia, llega, panel, _: { Luz, ESTILOS, TEMAS, mensajes, led, BASE, T, paso } };
+  function inicia(S, f) { const c = S.luces && typeof S.luces === 'object' ? S.luces : {}; cfg = S.luces = { on: !!c.on, igual: c.igual !== false, espejo: !!c.espejo, usar: { ...c.usar }, luz: limpia(c.luz), por: Object.fromEntries(Object.entries(c.por || {}).map(([k, l]) => [k, limpia(l)])) }; avisa = f; window.PLabMidi?.oye(a => { acceso = a; lista(); }); if (cfg.on) pon(); }
+  window.PLabLuces = { inicia, llega, quiere: () => !!cfg?.on, panel, _: { Luz, ESTILOS, TEMAS, mensajes, led, BASE, T, paso } };
 })();

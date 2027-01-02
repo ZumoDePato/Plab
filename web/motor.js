@@ -136,7 +136,19 @@
   /* ---------- MIDI y salidas ---------- */
   let mi = [], sal = [], notaMidi = '', acceso = null; const act = new Set(), ocup = new Set();
   function listaMidi() { const vis = {}; mi = []; if (acceso) acceso.inputs.forEach(i => { if (i.state === 'disconnected') return; vis[i.name] = (vis[i.name] || 0) + 1; const name = vis[i.name] > 1 ? `${i.name} (${vis[i.name]})` : i.name, src = mi.length; mi.push({ name, src, busy: ocup.has(i.id) }); i.onmidimessage = e => { const [s, a, b] = e.data; if (s >= 0xF0) return; act.add(src); evento(name, s, a, b); window.PLabLuces?.llega(name, s, a, b); }; if (i.connection !== 'open') i.open().then(() => { if (ocup.delete(i.id)) listaMidi(); }).catch(() => { if (!ocup.has(i.id)) { ocup.add(i.id); listaMidi(); } }); }); devs(); }
-  async function pideMidi() { if (acceso) return; if (!navigator.requestMIDIAccess) { notaMidi = IOS ? 'Safari no admite teclados MIDI. En el iPad abre PLab con una app que tenga Web MIDI, como «Web MIDI Browser».' : 'Este navegador no admite teclados MIDI. Usa Chrome o Edge.'; return devs(); } try { acceso = await navigator.requestMIDIAccess(); acceso.onstatechange = listaMidi; notaMidi = ''; listaMidi(); } catch (e) { notaMidi = 'El navegador no tiene permiso para usar teclados MIDI. Actívalo junto a la dirección de la página.'; devs(); } }
+  // Una sola conexión MIDI para las notas y las luces: «Web MIDI Browser» (iPad) solo atiende a la última que se pide, y si esa va sin sysex tira las luces sin avisar.
+  const oyenMidi = []; let colaMidi = Promise.resolve();
+  function instalaMidi(a) {
+    const v = acceso; if (v && v !== a) { v.onstatechange = null; v.inputs.forEach(i => { i.onmidimessage = null; }); } acceso = a; ocup.clear();
+    a.onstatechange = () => { listaMidi(); oyenMidi.forEach(f => f(a)); }; listaMidi(); oyenMidi.forEach(f => f(a)); return a;
+  }
+  const conMidi = (sysex, otra) => colaMidi = colaMidi.catch(() => {}).then(async () => {
+    if (acceso && !otra && (!sysex || acceso.sysexEnabled)) return acceso;
+    if (sysex) try { return instalaMidi(await navigator.requestMIDIAccess({ sysex: true })); } catch (e) {} // sin permiso para las luces: al menos, que entren las notas
+    return instalaMidi(await navigator.requestMIDIAccess());
+  });
+  window.PLabMidi = { pide: conMidi, oye: f => oyenMidi.push(f) };
+  async function pideMidi() { if (!navigator.requestMIDIAccess) { notaMidi = IOS ? 'Safari no admite teclados MIDI. En el iPad abre PLab con una app que tenga Web MIDI, como «Web MIDI Browser».' : 'Este navegador no admite teclados MIDI. Usa Chrome o Edge.'; return devs(); } try { await conMidi(window.PLabLuces?.quiere()); notaMidi = ''; listaMidi(); } catch (e) { notaMidi = 'El navegador no tiene permiso para usar teclados MIDI. Actívalo junto a la dirección de la página.'; devs(); } }
   const devs = () => di({ t: 'devs', outs: sal, midi: mi, nota: notaMidi });
   async function salidas() { if (!ctx.setSinkId || !navigator.mediaDevices) return; try { sal = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.label && !['default', 'communications'].includes(d.deviceId)).map(d => ({ id: d.deviceId, name: d.label })); } catch (e) {} devs(); }
   if (navigator.mediaDevices) navigator.mediaDevices.addEventListener?.('devicechange', salidas); let qS = Promise.resolve();
