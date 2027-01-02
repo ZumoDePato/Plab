@@ -8,8 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="Pianos, eléctricos, orquesta y sintes para tocar en el navegador, con un teclado MIDI para cada sonido.">
 <title>PLab</title>
-<link rel="stylesheet" href="web/estilo.css?myax7vio">
-<link rel="stylesheet" href="web/web.css?myax7vio">
+<link rel="stylesheet" href="web/estilo.css?myegodul">
+<link rel="stylesheet" href="web/web.css?myegodul">
 <link rel="icon" href="web/icono.png">
 <link rel="apple-touch-icon" href="web/icono.png">
 </head>
@@ -51,7 +51,6 @@
   <button class="btn" id="bWav" title="Graba el sonido en un archivo WAV"><svg class="i"><use href="#i-rec"/></svg><span>Grabar audio</span></button>
   <span class="hueco"></span>
   <button class="estado" id="bSalida" title="Salida de audio y ajustes"><i class="luz"></i><span id="salNom">Abriendo audio</span><b class="num" id="salLat"></b></button>
-  <div class="general"><label for="vGen">General</label><input type="range" id="vGen" min="0" max="1" step=".005"><div class="vu" id="vuGen"><i></i><i></i></div></div>
   <button class="ico" id="bAjustes" title="Ajustes"><svg class="i"><use href="#i-ajustes"/></svg></button>
 </header>
 
@@ -64,16 +63,24 @@
   <section id="detalle" aria-live="off"></section>
 </main>
 
-<section id="pistas" aria-label="Pistas"></section>
+<div id="fila">
+  <section id="pistas" aria-label="Pistas"></section>
+  <section id="master" aria-label="Máster">
+    <div class="mt"><b>Máster</b><div class="vu" id="vuGen"><i></i><i></i></div></div>
+    <label for="vGen">Volumen</label><input type="range" id="vGen" min="0" max="1" step=".005"><output id="oGen" class="num"></output>
+    <label for="vPot" title="Sube el sonido hasta 24 dB. Un compresor evita que sature.">Potencia</label><input type="range" id="vPot" min="0" max="24" step="1"><output id="oPot" class="num"></output>
+  </section>
+</div>
 <section id="teclado"><div id="mueve" hidden><button class="btn" id="mBaja">Más grave</button><span id="mNota" class="num"></span><button class="btn" id="mSube">Más agudo</button></div><div id="zona"><div id="zBar"><i data-l="lo"></i><span></span><i data-l="hi"></i></div></div><div id="kb"></div></section>
 <footer><span id="ayuda">Toca con las teclas <kbd>A</kbd> a <kbd>P</kbd>. <kbd>Z</kbd> y <kbd>X</kbd> cambian la octava. <kbd>Espacio</kbd> es el pedal.</span><span class="hueco"></span><span id="octava" class="num"></span><span id="voces" class="num"></span></footer>
 
 <div id="menu" class="flota" hidden></div>
 <div id="panel" class="flota" hidden></div>
 <div id="aviso" role="status"></div>
-<script src="web/niveles.js?myax7vio"></script>
-<script src="web/sonidos.js?myax7vio"></script>
-<script src="web/motor.js?myax7vio"></script>
-<script src="web/app.js?myax7vio"></script>
+<script src="web/niveles.js?myegodul"></script>
+<script src="web/sonidos.js?myegodul"></script>
+<script src="web/luces.js?myegodul"></script>
+<script src="web/motor.js?myegodul"></script>
+<script src="web/app.js?myegodul"></script>
 </body>
 </html>

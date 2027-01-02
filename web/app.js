@@ -7,7 +7,7 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 
 /* ---------- estado ---------- */
 const MEZ = { on: 1, vol: .75, pan: 0, solo: 0, lo: 0, hi: 127, trans: 0, vsens: 1 };
-let S = { v: 2, ch: [], sel: 0, g: { master: .8, revSize: 2.4, revTone: .5, tempo: 100, metro: 0, poly: 96 }, out: 'default', excl: 0, safety: 1, favs: [], mios: [], sets: [], set: '', loop: 1, oct: 60 };
+let S = { v: 2, ch: [], sel: 0, g: { master: .8, boost: 12, revSize: 2.4, revTone: .5, tempo: 100, metro: 0, poly: 96 }, out: 'default', excl: 0, safety: 1, favs: [], mios: [], sets: [], set: '', loop: 1, oct: 60 };
 const sonido = id => SONIDOS.byId[id] || S.mios.find(x => x.id === id), hueco = () => { for (let i = 0; i < CH; i++) if (!S.ch[i]) return i; return -1; };
 const canal = (id, m = {}) => { const s = sonido(id); return { s: id, p: { ...s.p }, m: { ...MEZ, ...m }, in: '*' }; };
 let devs = { outs: [], midi: [] }, audio = null, lat = 0, cpu = 0, cortes = 0, extra = 0, aprende = -1, filtro = { cat: CATS[0], q: '' }, listo = false;
@@ -178,6 +178,7 @@ function pintaPanel() {
     WEB ? null : campo('Uso de la salida', segm([['Compartida', 0], ['Solo para PLab', 1]], S.excl, v => { S.excl = v; cmd('excl ' + v); }), el('p', {}, S.excl ? 'El menor retraso posible. Mientras PLab esté abierto, los demás programas no suenan por esta salida.' : 'Puedes oír a la vez otros programas. «Solo para PLab» baja el retraso todavía más.')),
     WEB ? null : campo('Margen contra cortes', segm([['Mínimo', 1], ['Medio', 2], ['Amplio', 4]], S.safety, v => { S.safety = v; extra = 0; cmd('safety ' + v); }), el('p', {}, 'Si oyes chasquidos, sube un punto. PLab también lo hace solo cuando detecta cortes.')),
     WEB ? null : campo('Notas a la vez', segm([['48', 48], ['96', 96], ['128', 128]], S.g.poly, v => gl('poly', v))),
+    window.PLabLuces ? PLabLuces.panel(guarda, pintaPanel) : null, // solo en la web
     el('dl', {}, el('dt', {}, 'Sonando por'), el('dd', {}, audio ? audio.name : 'Sin salida'), el('dt', {}, 'Retraso de PLab'), el('dd', { id: 'pLat' }), ...(WEB ? [] : [el('dt', {}, 'Carga del motor'), el('dd', { id: 'pCpu' }), el('dt', {}, 'Cortes'), el('dd', { id: 'pXr' })]), ...devs.midi.flatMap(d => [el('dt', {}, d.name), el('dd', {}, d.busy ? 'Lo tiene abierto otro programa' : 'Conectado')]), ...(devs.midi.length ? [] : [el('dt', {}, 'Teclados MIDI'), el('dd', {}, 'Ninguno conectado')])),
     el('div', { class: 'fila' }, el('button', { class: 'btn', onclick: () => cmd('panic') }, 'Callar todas las notas'), WEB ? el('a', { class: 'btn', href: 'plab-clasico.html' }, 'Abrir la versión anterior') : el('button', { class: 'btn', onclick: () => plab.carpeta() }, 'Abrir grabaciones')),
     el('details', {}, el('summary', {}, 'Créditos de las muestras'), el('p', {}, 'Piano: Salamander Grand Piano, de Alexander Holm (CC BY 3.0). Rhodes: jRhodes3d, de Jeff Learman (CC BY 4.0). Wurlitzer, CP80 y Pianet: Greg Sullivan (CC BY 3.0). Bajo eléctrico: Fashionbass, de Karoryfer (CC0). Contrabajo: D. Smolken (CC0). Orquesta y láminas: VSCO 2 Community Edition, de Versilian Studios (CC0). Las muestras se han recortado, afinado y nivelado para PLab.')), devs.nota ? el('p', { class: 'ojo' }, devs.nota) : null].filter(Boolean)); datosPanel();
@@ -193,8 +194,9 @@ $('#bLoop').onclick = () => { S.loop = S.loop ? 0 : 1; cmd('seq loop ' + S.loop)
 $('#bMid').onclick = async () => { const p = await plab.exportarMidi(); if (p) cmd('seq export ' + p); };
 $('#bWav').onclick = async () => { if (wav >= 0) cmd('wav stop'); else cmd('wav start ' + await plab.grabacion()); };
 $('#bMet').onclick = () => { gl('metro', S.g.metro ? 0 : 1); pintaCab(); }; $('#tempo').onchange = e => { const v = clamp(+e.target.value || 100, 30, 260); e.target.value = v; gl('tempo', v); }; $('#tempo').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('#vGen').oninput = e => { gl('master', +e.target.value); e.target.style.setProperty('--p', e.target.value * 100 + '%'); }; $('#vGen').ondblclick = e => { e.target.value = .8; e.target.oninput(e); };
-function pintaCab() { $('#conjNom').textContent = S.set || 'Conjunto sin guardar'; $('#bLoop').classList.toggle('si', !!S.loop); $('#bMet').classList.toggle('si', !!S.g.metro); $('#tempo').value = S.g.tempo; $('#vGen').value = S.g.master; $('#vGen').style.setProperty('--p', S.g.master * 100 + '%'); }
+const pintaMaster = () => { for (const [v, o, x, m, t] of [['#vGen', '#oGen', S.g.master, 1, Math.round(S.g.master * 100) + ' %'], ['#vPot', '#oPot', S.g.boost, 24, '+' + S.g.boost + ' dB']]) { $(v).value = x; $(v).style.setProperty('--p', x / m * 100 + '%'); $(o).textContent = t; } };
+for (const [v, k, d] of [['#vGen', 'master', .8], ['#vPot', 'boost', 12]]) { $(v).oninput = e => { gl(k, +e.target.value); pintaMaster(); }; $(v).ondblclick = () => { gl(k, d); pintaMaster(); }; }
+function pintaCab() { $('#conjNom').textContent = S.set || 'Conjunto sin guardar'; $('#bLoop').classList.toggle('si', !!S.loop); $('#bMet').classList.toggle('si', !!S.g.metro); $('#tempo').value = S.g.tempo; pintaMaster(); }
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function transporte(m) {
   seqE = m.seq; nev = m.nev; const g = m.seq === 1 || m.seq === 2; $('#bArm').classList.toggle('si', g); $('#bArm span').textContent = g ? 'Parar' : 'Grabar notas'; $('#bPlay').disabled = !m.nev || g; $('#bMid').disabled = !m.nev || g; const u = $('#bPlay use'), h = m.seq === 3 ? '#i-stop' : '#i-play'; if (u.getAttribute('href') !== h) u.setAttribute('href', h);
@@ -227,5 +229,5 @@ $('#mBaja').onclick = () => { vista -= 12; ajusta(); }; $('#mSube').onclick = ()
 function pinta() { pintaCab(); pintaCats(); pintaLista(); pintaDetalle(); pintaPistas(); pintaZona(); }
 (function () {
   const e = INI.estado; if (e && e.v === 2) { S = { ...S, ...e, g: { ...S.g, ...e.g, metro: 0 } }; S.mios = (S.mios || []).filter(x => x && x.id && x.p && DEF[x.eng]); S.ch = Array.from({ length: CH }, (_, i) => { const c = S.ch[i]; if (!c || !sonido(c.s)) return null; return { s: c.s, in: c.in || '*', p: { ...sonido(c.s).p, ...c.p }, m: { ...MEZ, ...c.m } }; }); }
-  if (!S.ch.some(Boolean)) { S.ch = Array(CH).fill(null); S.ch[0] = canal(SETS[0].ch[0].s); S.sel = 0; S.set = SETS[0].name; } if (!S.ch[S.sel]) S.sel = S.ch.findIndex(Boolean); filtro.cat = sonido(S.ch[S.sel].s).cat; pintaCats(); pinta(); octava(); ajusta(); addEventListener('resize', () => { ajusta(); eqDib?.(); });
+  if (!S.ch.some(Boolean)) { S.ch = Array(CH).fill(null); S.ch[0] = canal(SETS[0].ch[0].s); S.sel = 0; S.set = SETS[0].name; } if (!S.ch[S.sel]) S.sel = S.ch.findIndex(Boolean); filtro.cat = sonido(S.ch[S.sel].s).cat; pintaCats(); pinta(); octava(); ajusta(); window.PLabLuces?.inicia(S, () => { if (!$('#panel').hidden) pintaPanel(); }); addEventListener('resize', () => { ajusta(); eqDib?.(); });
 })();

@@ -8,9 +8,9 @@
   const semilla = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
   /* ---------- salida común ---------- */
-  const glob = { master: .8, revSize: 2.4, revTone: .5, tempo: 100, metro: 0, metroVol: .5, poly: 96 };
-  const bus = G(), master = G(.8), lim = ctx.createDynamicsCompressor(), pre = G(.5), tope = ctx.createWaveShaper(), an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = .6;
-  lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12;
+  const glob = { master: .8, boost: 12, revSize: 2.4, revTone: .5, tempo: 100, metro: 0, metroVol: .5, poly: 96 };
+  const bus = G(), master = G(.8), lim = ctx.createDynamicsCompressor(), pre = G(.68), tope = ctx.createWaveShaper(), an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = .6;
+  lim.threshold.value = -9; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .2;
   tope.curve = (() => { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i * 2 / (n - 1) - 1) * 2, a = Math.abs(x); c[i] = Math.sign(x) * (a < .85 ? a : .85 + .14 * Math.tanh((a - .85) / .14)); } return c; })();
   bus.connect(master); master.connect(lim); lim.connect(pre); pre.connect(tope); tope.connect(an); tope.connect(ctx.destination);
   const revIn = G(), conv = ctx.createConvolver(), tono = ctx.createBiquadFilter(), revOut = G(.9); tono.type = 'lowpass'; tono.Q.value = -3; revIn.connect(conv); conv.connect(tono); tono.connect(revOut); revOut.connect(bus);
@@ -135,7 +135,7 @@
 
   /* ---------- MIDI y salidas ---------- */
   let mi = [], sal = [], notaMidi = '', acceso = null; const act = new Set(), ocup = new Set();
-  function listaMidi() { const vis = {}; mi = []; if (acceso) acceso.inputs.forEach(i => { if (i.state === 'disconnected') return; vis[i.name] = (vis[i.name] || 0) + 1; const name = vis[i.name] > 1 ? `${i.name} (${vis[i.name]})` : i.name, src = mi.length; mi.push({ name, src, busy: ocup.has(i.id) }); i.onmidimessage = e => { const [s, a, b] = e.data; if (s >= 0xF0) return; act.add(src); evento(name, s, a, b); }; if (i.connection !== 'open') i.open().then(() => { if (ocup.delete(i.id)) listaMidi(); }).catch(() => { if (!ocup.has(i.id)) { ocup.add(i.id); listaMidi(); } }); }); devs(); }
+  function listaMidi() { const vis = {}; mi = []; if (acceso) acceso.inputs.forEach(i => { if (i.state === 'disconnected') return; vis[i.name] = (vis[i.name] || 0) + 1; const name = vis[i.name] > 1 ? `${i.name} (${vis[i.name]})` : i.name, src = mi.length; mi.push({ name, src, busy: ocup.has(i.id) }); i.onmidimessage = e => { const [s, a, b] = e.data; if (s >= 0xF0) return; act.add(src); evento(name, s, a, b); window.PLabLuces?.llega(name, s, a, b); }; if (i.connection !== 'open') i.open().then(() => { if (ocup.delete(i.id)) listaMidi(); }).catch(() => { if (!ocup.has(i.id)) { ocup.add(i.id); listaMidi(); } }); }); devs(); }
   async function pideMidi() { if (acceso) return; if (!navigator.requestMIDIAccess) { notaMidi = IOS ? 'Safari no admite teclados MIDI. En el iPad abre PLab con una app que tenga Web MIDI, como «Web MIDI Browser».' : 'Este navegador no admite teclados MIDI. Usa Chrome o Edge.'; return devs(); } try { acceso = await navigator.requestMIDIAccess(); acceso.onstatechange = listaMidi; notaMidi = ''; listaMidi(); } catch (e) { notaMidi = 'El navegador no tiene permiso para usar teclados MIDI. Actívalo junto a la dirección de la página.'; devs(); } }
   const devs = () => di({ t: 'devs', outs: sal, midi: mi, nota: notaMidi });
   async function salidas() { if (!ctx.setSinkId || !navigator.mediaDevices) return; try { sal = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.label && !['default', 'communications'].includes(d.deviceId)).map(d => ({ id: d.deviceId, name: d.label })); } catch (e) {} devs(); }
@@ -151,7 +151,7 @@
   function orden(l) {
     const [o, ...r] = l.split(' '), resto = n => l.split(' ').slice(n).join(' ');
     if (o === 'p') { const c = C[r[0]]; c.p[r[1]] = +r[2]; aplica(c, r[1]); } else if (o === 'n') evento('@', +r[1] ? 0x90 : 0x80, +r[0], +r[1]); else if (o === 'ped') evento('@', 0xB0, 64, +r[0] ? 127 : 0); else if (o === 'midi') { act.add(+r[0]); evento(mi[r[0]]?.name || 'prueba' + r[0], +r[1], +r[2], +r[3]); }
-    else if (o === 'g') { glob[r[0]] = +r[1]; if (r[0] === 'master') pon(master.gain, (+r[1]) ** 2 * 1.25); if (r[0] === 'revSize') sala(); if (r[0] === 'revTone') tono.frequency.value = 1500 * 9 ** +r[1]; }
+    else if (o === 'g') { glob[r[0]] = +r[1]; if (r[0] === 'master' || r[0] === 'boost') pon(master.gain, glob.master ** 2 * 1.25 * dB(glob.boost)); if (r[0] === 'revSize') sala(); if (r[0] === 'revTone') tono.frequency.value = 1500 * 9 ** +r[1]; }
     else if (o === 'load') carga(+r[0], r[1], resto(3)); else if (o === 'in') { const c = C[r[0]], e = resto(2).split('|'); c.ent = e; } else if (o === 'panic') calla(); else if (o === 'devs') devs(); else if (o === 'out') salida(resto(1));
     else if (o === 'wav') r[0] === 'start' ? wavOn() : wavOff(); else if (o === 'seq') { if (r[0] === 'arm') { paraSeq(); seq.ev = []; seq.len = 0; seq.e = 1; } else if (r[0] === 'stop') paraSeq(); else if (r[0] === 'play') tocaSeq(); else if (r[0] === 'loop') seq.loop = +r[1]; else if (r[0] === 'export') midi(); }
   }

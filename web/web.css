@@ -13,6 +13,13 @@ body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) e
 @media (max-width:700px){
   main{display:block;overflow-y:auto}#lista{border-right:0;border-bottom:1px solid var(--lin)}#cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#cats::-webkit-scrollbar{display:none}#cats button{flex:none}
   #res{max-height:236px}#detalle{overflow:visible;padding:18px 16px 24px}.toca{padding:14px;gap:14px}.zonas{gap:24px}.kn{gap:14px 4px;justify-content:flex-start}.k{width:76px}.tir{gap:0;justify-content:space-between}.ti{width:34px}
-  #pistas{height:96px}#panel{left:10px;right:10px;width:auto}#aviso{max-width:92vw;width:max-content}
+  #fila{grid-template-columns:minmax(0,1fr)}#master{border-left:0;border-top:1px solid var(--lin);padding:8px 16px}#pistas{height:106px}#panel{left:10px;right:10px;width:auto}#aviso{max-width:92vw;width:max-content}
 }
-@media (max-height:600px){#pistas{height:58px}.pi{padding:6px 12px;grid-template:auto 1fr/minmax(0,1fr)}.pi .v{display:none}#kb{height:96px}}
+@media (max-height:600px){#pistas{height:58px}#master .mt{display:none}#master{gap:0 12px}.pi{padding:6px 12px;grid-template:auto 1fr/minmax(0,1fr)}.pi .v{display:none}#kb{height:96px}}
+/* luces de los PartyKeys, en Ajustes */
+.luces{display:grid;gap:16px;border-top:1px solid var(--lin);padding-top:18px}.luces>*{min-width:0}.luces h3{margin:0;font-size:var(--s3,16px);font-weight:600}.luces .seg{justify-self:start}.luces p{margin:0}
+.luces input[type=range]{width:100%}.luces input[type=color]{width:64px;height:36px;padding:2px;background:none;border:1px solid var(--lin);border-radius:var(--r)}
+.luces .marcas{display:grid;gap:8px}.luces label{display:flex;gap:10px;align-items:center;min-height:28px}.luces input[type=checkbox]{width:18px;height:18px;flex:none}
+.luces .teclas{position:relative;height:96px;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}.luces .teclas i{position:absolute;top:0;bottom:0;background:var(--c,#000);border:1px solid #3a3d41;border-radius:0 0 5px 5px}.luces .teclas .n{bottom:40%;z-index:1}
+.luces .pinturas{display:flex;flex-wrap:wrap;gap:8px}.luces .pinturas button{width:32px;height:32px;border-radius:50%;border:1px solid #ffffff40}.luces .pinturas [aria-pressed=true]{outline:2px solid var(--t);outline-offset:2px}.luces .pinturas .goma{background:linear-gradient(135deg,#222 46%,#ff5a5a 46% 54%,#222 54%)!important}
+.luces .temas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.luces .temas button{display:grid;gap:6px;padding:8px;border:1px solid var(--lin);border-radius:var(--r);font-size:var(--s1);text-align:left}.luces .temas i{height:10px;border-radius:5px}.luces .temas [aria-pressed=true]{border-color:var(--t)}
